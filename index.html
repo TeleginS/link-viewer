@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ymc07+Rr/030BjiDwNcPbLVajy8EVmM7KB3Ni+QmGLA=' blob:; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
+<link rel="icon" href="data:,">
+<title>Просмотр</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;background:#f6f6fb;display:grid;place-items:center;padding:20px;color:#212139;font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{width:min(420px,100%);background:#fff;text-align:center;border-radius:24px;padding:38px 26px;box-shadow:0 6px 40px #27235509;border:1px solid #e8e7f2}
+svg{width:58px;height:58px;margin-bottom:12px}
+h1{font-size:23px;margin:0 0 8px;letter-spacing:-.6px}
+p{margin:0;color:#62647e}
+</style>
+</head>
+<body>
+<main>
+<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18" fill="#eeeafd"/><g stroke="#6048d3" stroke-width="3.5" stroke-linecap="round" fill="none"><rect x="17" y="27" width="30" height="23" rx="6"/><path d="M23 27v-5a9 9 0 0 1 18 0v5M32 36v5"/></g></svg>
+<h1>Доступ по ссылке</h1>
+<p id="message" role="status">Чтобы открыть содержимое, перейдите по полной ссылке, которую вам прислали.</p>
+<noscript>Для просмотра включите JavaScript.</noscript>
+</main>
+<script>(async () => {
+  const hint = document.getElementById('message');
+  const fragment = location.hash.slice(1);
+  if (!fragment) return;
+  history.replaceState(null, '', location.pathname);
+  hint.textContent = 'Открываем содержимое…';
+  try {
+    if (!/^[A-Za-z0-9_-]{43}$/.test(fragment)) throw new Error();
+    const bytes = Uint8Array.from(atob(fragment.replace(/-/g,'+').replace(/_/g,'/')+'='), c => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['decrypt']);
+    bytes.fill(0);
+    const response = await fetch('./content.bin', {cache:'no-store', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer'});
+    if (!response.ok) throw new Error();
+    const packet = new Uint8Array(await response.arrayBuffer());
+    const plain = await crypto.subtle.decrypt({name:'AES-GCM',iv:packet.slice(0,12),tagLength:128}, key, packet.slice(12));
+    const page = JSON.parse(new TextDecoder().decode(plain));
+    const script = document.createElement('script');
+    const blob = URL.createObjectURL(new Blob([page.script],{type:'text/javascript'}));
+    script.src = blob;
+    script.onload = () => URL.revokeObjectURL(blob);
+    script.onerror = () => { URL.revokeObjectURL(blob); location.reload(); };
+    document.querySelector('style').textContent = page.css;
+    document.body.innerHTML = page.body;
+    document.head.appendChild(script);
+  } catch {
+    hint.textContent = 'Не удалось открыть содержимое. Проверьте ссылку и подключение к интернету.';
+  }
+})();</script>
+</body>
+</html>
